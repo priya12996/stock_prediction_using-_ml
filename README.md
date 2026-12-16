@@ -1,6 +1,6 @@
 # Stock Price Prediction using Machine Learning
 
-> **Live demo:** _pending Vercel deploy_ (static site: `index.html` + `app.js`
+> **Live demo:** 🟢 [stockpredictionusing-ml.vercel.app](https://stockpredictionusing-ml.vercel.app) (static site: `index.html` + `app.js`
 > + `model.js`, no build step, no API keys).
 >
 > ⚠️ **Learning demo, not financial advice.** The bundled dataset has only
