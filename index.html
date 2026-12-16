@@ -29,8 +29,10 @@
   <p id="status" class="status" role="status"></p>
   <p class="hint">Ticker tips: <code>AAPL</code> is treated as <code>aapl.us</code>.
   You can also type a full Stooq symbol such as <code>^spx</code> or
-  <code>reliance.in</code>. If the live fetch fails (network/CORS), the page
-  falls back to the bundled sample data and says so.</p>
+  <code>reliance.in</code>. Prices are fetched server-side through the
+  <code>/api/prices</code> serverless proxy (browsers often cannot reach Stooq
+  directly). If the proxy fails, the page falls back to the bundled sample
+  data and labels it as fallback.</p>
 </section>
 
 <section class="card">

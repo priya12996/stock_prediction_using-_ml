@@ -104,3 +104,7 @@ symbols like `^spx` also work if the fetch succeeds.
 
 Python (stdlib), JavaScript, HTML/CSS. Original notebook used
 Pandas / NumPy / Scikit-learn.
+
+## Live prices API
+
+`GET /api/prices?symbol=AAPL` is a Vercel serverless proxy that fetches Stooq daily CSV server-side (symbol whitelist, 8s timeout, 1h CDN cache, error JSON on upstream failure/bot-check). The dashboard tries the proxy first and falls back to the bundled sample data, labelled as fallback, if it fails.

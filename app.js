@@ -236,19 +236,27 @@ function parseStooqCsv(text) {
 function loadLive() {
   var raw = document.getElementById("ticker").value.trim().toLowerCase();
   if (!raw) { setStatus("Enter a ticker first, e.g. AAPL."); return; }
+  if (!/^[a-z0-9^][a-z0-9^._-]{0,19}$/.test(raw)) {
+    setStatus("Invalid ticker \"" + raw + "\" — use letters/numbers, e.g. AAPL, ^spx or reliance.in.");
+    return;
+  }
   var symbol = raw.indexOf(".") >= 0 || raw[0] === "^" ? raw : raw + ".us";
-  var url = "https://stooq.com/q/d/l/?s=" + encodeURIComponent(symbol) + "&i=d";
-  setStatus("Fetching " + symbol + " from Stooq…");
-  fetch(url)
+  var btn = document.getElementById("loadLive");
+  btn.disabled = true;
+  setStatus("Fetching " + symbol + " via serverless proxy (/api/prices)…");
+  fetch("/api/prices?symbol=" + encodeURIComponent(symbol))
     .then(function (res) {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.text();
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (!res.ok || !body.ok) throw new Error(body.error || ("proxy HTTP " + res.status));
+        if (!body.dates || !body.closes || body.closes.length < 30)
+          throw new Error("proxy returned too few rows");
+        return { dates: body.dates.slice(-LIVE_ROWS), closes: body.closes.slice(-LIVE_ROWS) };
+      });
     })
-    .then(function (text) {
-      var data = parseStooqCsv(text);
+    .then(function (data) {
       var testDays = Math.max(6, Math.round(data.closes.length * 0.2));
       var state = evaluate(data.dates, data.closes, testDays);
-      render(state, "live Stooq data: " + symbol + " (last " + data.closes.length + " trading days)");
+      render(state, "live Stooq data via /api/prices proxy: " + symbol + " (last " + data.closes.length + " trading days)");
       document.getElementById("coefNote").textContent =
         "Coefficients retrained in your browser on the live series (same " +
         "pipeline as train.py).";
@@ -256,10 +264,11 @@ function loadLive() {
         "test results on this series — still not financial advice.");
     })
     .catch(function (err) {
-      loadBundled("Live fetch failed (" + err.message + ") — showing bundled " +
-        "sample data instead (ticker unknown). This can happen due to " +
-        "network/CORS restrictions or an unknown symbol.");
-    });
+      loadBundled("Live fetch via proxy failed (" + err.message + ") — showing " +
+        "bundled sample data instead (labelled fallback, ticker unknown). " +
+        "Stooq may be bot-checking the server or the symbol may be unknown.");
+    })
+    .then(function () { btn.disabled = false; });
 }
 
 document.getElementById("loadLive").addEventListener("click", loadLive);
