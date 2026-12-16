@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Price Prediction — ML demo (honest metrics)</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Stock Price Prediction using ML</h1>
+  <p class="sub">Ridge regression on lag / moving-average features, time-based
+  split, compared against a naive baseline. Fixed pipeline — see README for
+  what was wrong in the original notebook.</p>
+</header>
+
+<section class="card controls">
+  <div>
+    <strong>Data source:</strong>
+    <span id="sourceLabel" class="badge">bundled sample data, ticker unknown</span>
+  </div>
+  <div class="live">
+    <label for="ticker">Live mode (Stooq, no API key):</label>
+    <input id="ticker" type="text" value="AAPL" size="10"
+           aria-label="Ticker symbol, e.g. AAPL or aapl.us">
+    <button id="loadLive" type="button">Load live prices</button>
+    <button id="loadBundled" type="button">Back to bundled data</button>
+  </div>
+  <p id="status" class="status" role="status"></p>
+  <p class="hint">Ticker tips: <code>AAPL</code> is treated as <code>aapl.us</code>.
+  You can also type a full Stooq symbol such as <code>^spx</code> or
+  <code>reliance.in</code>. If the live fetch fails (network/CORS), the page
+  falls back to the bundled sample data and says so.</p>
+</section>
+
+<section class="card">
+  <h2 id="chartTitle">Close price, held-out predictions &amp; 5-day forecast</h2>
+  <canvas id="chart" height="360"></canvas>
+  <ul class="legend">
+    <li><span class="sw actual"></span>Actual close</li>
+    <li><span class="sw pred"></span>Model prediction (held-out test days)</li>
+    <li><span class="sw naive"></span>Naive baseline (tomorrow = today)</li>
+    <li><span class="sw fc"></span>5-day recursive forecast (illustrative)</li>
+  </ul>
+</section>
+
+<section class="grid">
+  <div class="card">
+    <h2>Honest metrics (held-out test days)</h2>
+    <table id="metricsTable"><tbody></tbody></table>
+    <p id="verdict" class="verdict"></p>
+  </div>
+  <div class="card">
+    <h2>Model</h2>
+    <p>Next-day close ≈ intercept + Σ coefficient × feature, where features are
+    today's close (lag1), yesterday's close (lag2), 3-day and 5-day moving
+    averages, and the 1-day change. Ridge λ = <span id="lambda">1</span>,
+    standardised on the training slice only.</p>
+    <table id="coefTable"><tbody></tbody></table>
+    <p class="hint" id="coefNote"></p>
+  </div>
+</section>
+
+<section class="card disclaimer">
+  <h2>⚠️ Disclaimer</h2>
+  <p><strong>This is a learning demo, not financial advice.</strong> The bundled
+  dataset has only <span id="rowCount">29</span> daily rows and its ticker and
+  currency are unknown. A linear model on 29 points cannot predict markets —
+  the metrics above show it barely differs from guessing "tomorrow = today".
+  Do not make investment decisions from this page.</p>
+</section>
+
+<footer>
+  <p>Pipeline: <code>python3 train.py</code> regenerates <code>model.js</code>
+  from <code>prices.csv</code>. Live mode retrains the same model in your
+  browser on Stooq data.</p>
+</footer>
+
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
