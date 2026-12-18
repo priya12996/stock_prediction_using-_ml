@@ -20,19 +20,19 @@
     <span id="sourceLabel" class="badge">bundled sample data, ticker unknown</span>
   </div>
   <div class="live">
-    <label for="ticker">Live mode (Stooq, no API key):</label>
+    <label for="ticker">Live mode (Yahoo Finance / Stooq, no API key):</label>
     <input id="ticker" type="text" value="AAPL" size="10"
            aria-label="Ticker symbol, e.g. AAPL or aapl.us">
     <button id="loadLive" type="button">Load live prices</button>
     <button id="loadBundled" type="button">Back to bundled data</button>
   </div>
   <p id="status" class="status" role="status"></p>
-  <p class="hint">Ticker tips: <code>AAPL</code> is treated as <code>aapl.us</code>.
-  You can also type a full Stooq symbol such as <code>^spx</code> or
-  <code>reliance.in</code>. Prices are fetched server-side through the
-  <code>/api/prices</code> serverless proxy (browsers often cannot reach Stooq
-  directly). If the proxy fails, the page falls back to the bundled sample
-  data and labels it as fallback.</p>
+  <p class="hint">Ticker tips: <code>AAPL</code> for US stocks, <code>reliance.in</code>
+  for NSE stocks, <code>^spx</code> for the S&amp;P 500. Prices are fetched
+  server-side through the <code>/api/prices</code> serverless proxy (Yahoo
+  Finance chart API first, Stooq as fallback — Stooq bot-checks many
+  datacenter IPs) and cached for an hour. If every live source fails, the
+  page falls back to the bundled sample data and labels it as fallback.</p>
 </section>
 
 <section class="card">
@@ -75,7 +75,7 @@
 <footer>
   <p>Pipeline: <code>python3 train.py</code> regenerates <code>model.js</code>
   from <code>prices.csv</code>. Live mode retrains the same model in your
-  browser on Stooq data.</p>
+  browser on the fetched series.</p>
 </footer>
 
 <script src="model.js"></script>

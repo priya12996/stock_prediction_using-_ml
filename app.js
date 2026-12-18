@@ -1,7 +1,7 @@
 "use strict";
 /* Dashboard logic. Bundled mode uses coefficients exported by train.py
- * (window.BUNDLED_MODEL). Live mode fetches daily CSV from Stooq (no API
- * key) and retrains the identical ridge pipeline in the browser.
+ * (window.BUNDLED_MODEL). Live mode fetches daily closes via /api/prices (Yahoo Finance
+ * chart API, Stooq fallback; no API key) and retrains the identical ridge pipeline in the browser.
  * Any fetch/CORS/parse failure falls back to bundled data, labelled. */
 
 var FEATURE_NAMES = ["lag1", "lag2", "ma3", "ma5", "change1"];
@@ -233,42 +233,73 @@ function parseStooqCsv(text) {
   return { dates: dates.slice(-LIVE_ROWS), closes: closes.slice(-LIVE_ROWS) };
 }
 
+var CLIENT_CACHE_MS = 15 * 60 * 1000; // repeat symbol in same tab = instant
+function clientCacheGet(symbol) {
+  try {
+    var raw = sessionStorage.getItem("prices:" + symbol);
+    if (!raw) return null;
+    var hit = JSON.parse(raw);
+    return Date.now() - hit.at < CLIENT_CACHE_MS ? hit.body : null;
+  } catch (e) { return null; }
+}
+function clientCacheSet(symbol, body) {
+  try { sessionStorage.setItem("prices:" + symbol, JSON.stringify({ at: Date.now(), body: body })); }
+  catch (e) { /* storage full/blocked: live fetch still works */ }
+}
+
+function showLive(symbol, body, fromCache) {
+  var data = { dates: body.dates.slice(-LIVE_ROWS), closes: body.closes.slice(-LIVE_ROWS) };
+  var testDays = Math.max(6, Math.round(data.closes.length * 0.2));
+  var state = evaluate(data.dates, data.closes, testDays);
+  var label = "live data: " + (body.resolvedSymbol || symbol) +
+    (body.exchange ? " (" + body.exchange + (body.currency ? ", " + body.currency : "") + ")" : "") +
+    " via " + (body.source || "/api/prices proxy") +
+    " — last " + data.closes.length + " trading days";
+  render(state, label);
+  document.getElementById("coefNote").textContent =
+    "Coefficients retrained in your browser on the live series (same " +
+    "pipeline as train.py).";
+  setStatus("Live data loaded for " + (body.resolvedSymbol || symbol) +
+    (fromCache ? " (from this tab's 15-min cache — no network call)" : "") +
+    ". Metrics are held-out test results on this series — still not financial advice.");
+}
+
 function loadLive() {
   var raw = document.getElementById("ticker").value.trim().toLowerCase();
   if (!raw) { setStatus("Enter a ticker first, e.g. AAPL."); return; }
-  if (!/^[a-z0-9^][a-z0-9^._-]{0,19}$/.test(raw)) {
+  if (!/^[a-z0-9^][a-z0-9^._-]{0,24}$/.test(raw)) {
     setStatus("Invalid ticker \"" + raw + "\" — use letters/numbers, e.g. AAPL, ^spx or reliance.in.");
     return;
   }
   var symbol = raw.indexOf(".") >= 0 || raw[0] === "^" ? raw : raw + ".us";
+  var cached = clientCacheGet(symbol);
+  if (cached) { showLive(symbol, cached, true); return; }
   var btn = document.getElementById("loadLive");
   btn.disabled = true;
   setStatus("Fetching " + symbol + " via serverless proxy (/api/prices)…");
-  fetch("/api/prices?symbol=" + encodeURIComponent(symbol))
+  var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  var timer = controller ? setTimeout(function () { controller.abort(); }, 20000) : null;
+  fetch("/api/prices?symbol=" + encodeURIComponent(symbol),
+        controller ? { signal: controller.signal } : undefined)
     .then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) {
         if (!res.ok || !body.ok) throw new Error(body.error || ("proxy HTTP " + res.status));
         if (!body.dates || !body.closes || body.closes.length < 30)
           throw new Error("proxy returned too few rows");
-        return { dates: body.dates.slice(-LIVE_ROWS), closes: body.closes.slice(-LIVE_ROWS) };
+        return body;
       });
     })
-    .then(function (data) {
-      var testDays = Math.max(6, Math.round(data.closes.length * 0.2));
-      var state = evaluate(data.dates, data.closes, testDays);
-      render(state, "live Stooq data via /api/prices proxy: " + symbol + " (last " + data.closes.length + " trading days)");
-      document.getElementById("coefNote").textContent =
-        "Coefficients retrained in your browser on the live series (same " +
-        "pipeline as train.py).";
-      setStatus("Live data loaded for " + symbol + ". Metrics are held-out " +
-        "test results on this series — still not financial advice.");
+    .then(function (body) {
+      clientCacheSet(symbol, body);
+      showLive(symbol, body, false);
     })
     .catch(function (err) {
-      loadBundled("Live fetch via proxy failed (" + err.message + ") — showing " +
+      var msg = err && err.name === "AbortError" ? "request timed out after 20s" : err.message;
+      loadBundled("Live fetch via proxy failed (" + msg + ") — showing " +
         "bundled sample data instead (labelled fallback, ticker unknown). " +
-        "Stooq may be bot-checking the server or the symbol may be unknown.");
+        "The symbol may be unknown or both live sources may be unreachable.");
     })
-    .then(function () { btn.disabled = false; });
+    .then(function () { if (timer) clearTimeout(timer); btn.disabled = false; });
 }
 
 document.getElementById("loadLive").addEventListener("click", loadLive);

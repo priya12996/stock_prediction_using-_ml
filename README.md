@@ -14,9 +14,9 @@ features (today's close, yesterday's close, 3-day & 5-day moving averages,
 1-day change), evaluated honestly against a naive "tomorrow = today"
 baseline on held-out future days. A static dashboard charts the actual
 series, held-out predictions, the naive baseline, and a 5-day recursive
-forecast, with an optional live mode that fetches daily prices from
-[Stooq](https://stooq.com) (no API key) and retrains the same model in the
-browser.
+forecast, with an optional live mode that fetches real daily prices
+(Yahoo Finance chart API, Stooq fallback — no API key) and retrains the
+same model in the browser.
 
 ## Honest results (bundled data)
 
@@ -81,13 +81,15 @@ python3 -m http.server 8000   # then open http://localhost:8000
 output directory = repo root. `vercel.json` is already included. No
 environment variables or API keys are needed.
 
-**Live mode caveat:** the dashboard fetches
-`https://stooq.com/q/d/l/?s=aapl.us&i=d` directly from the browser. Stooq
-may block cross-origin or automated requests (a bot-check page was returned
-when tested from a server on 2026-12-16, and no CORS header was present);
-in that case the page automatically falls back to the bundled sample data
-and labels it as such. Default symbol `AAPL` (→ `aapl.us`); full Stooq
-symbols like `^spx` also work if the fetch succeeds.
+**Live mode:** prices come through the `/api/prices` serverless proxy
+(see below). Stooq bot-checks datacenter IPs (HTTP 403 from Vercel,
+confirmed 2026-12-19), so the proxy tries the Yahoo Finance chart API
+first (query1, then query2 — no key, tested working for `AAPL` and
+`RELIANCE.NS`) and Stooq second. Symbols: `AAPL` (US), `reliance.in`
+(NSE), `^spx` (S&P 500). If every live source fails, the page falls back
+to the bundled sample data and labels it as fallback. Repeat symbols are
+cached (1h CDN + warm-instance memory cache server-side, 15 min in the
+browser tab).
 
 ## Files
 
@@ -95,7 +97,7 @@ symbols like `^spx` also work if the fetch succeeds.
 |---|---|
 | `train.py` | Fixed pipeline (stdlib only): sort, features, time split, ridge, honest metrics → `model.js` |
 | `model.js` | Generated: bundled series + exported coefficients + metrics |
-| `index.html` / `app.js` / `styles.css` | Static dashboard (hand-rolled canvas chart, live Stooq mode + fallback) |
+| `index.html` / `app.js` / `styles.css` | Static dashboard (hand-rolled canvas chart, live mode + labelled fallback) |
 | `prices.csv` | Original bundled sample data (29 rows, ticker unknown) |
 | `git.ipynb` | Original notebook, kept for reference (see bugs above) |
 | `vercel.json` | Static deploy config |
@@ -107,4 +109,4 @@ Pandas / NumPy / Scikit-learn.
 
 ## Live prices API
 
-`GET /api/prices?symbol=AAPL` is a Vercel serverless proxy that fetches Stooq daily CSV server-side (symbol whitelist, 8s timeout, 1h CDN cache, error JSON on upstream failure/bot-check). The dashboard tries the proxy first and falls back to the bundled sample data, labelled as fallback, if it fails.
+`GET /api/prices?symbol=AAPL` is a Vercel serverless proxy (symbol whitelist, 6s per-source timeout, 1h CDN + memory cache, short negative cache on failure). It fetches daily closes server-side — Yahoo Finance chart API first, Stooq CSV as fallback — and returns the resolved symbol, exchange, currency and source so the page can label exactly where the data came from. The dashboard falls back to the bundled sample data, labelled as fallback, only if all sources fail.
